@@ -73,8 +73,8 @@ gboolean check_hold_timer(gpointer user_data) {
     return G_SOURCE_CONTINUE;
 }
 
-bool is_key_listened(int code) {
-	switch (code) {
+static bool is_accent_key(int code) {
+    switch (code) {
         case KEY_A:
         case KEY_C:
         case KEY_E:
@@ -82,64 +82,61 @@ bool is_key_listened(int code) {
         case KEY_O:
         case KEY_U:
         case KEY_Y:
-        case KEY_LEFTSHIFT:
-            return true;
-        case KEY_1:
-        case KEY_2:
-        case KEY_3:
-        case KEY_4:
-        case KEY_5:
-        case KEY_6:
-        case KEY_7:
-        case KEY_8:
-        case KEY_9:
-            return true;
-        case KEY_ESC:
             return true;
         default:
             return false;
-	}
+    }
+}
+
+static void cancel_hold(AppData *app) {
+    app->key_pressed = 0;
+
+    if (app->timer_id > 0) {
+        g_source_remove(app->timer_id);
+        app->timer_id = 0;
+    }
 }
 
 void handle_key_event(AppData *app, int code, int value) {
-    if (is_key_listened(code)) {
-        if (code == KEY_LEFTSHIFT) {
-            if (value == 1) {
-                if (!app->shift_key_hold) {
-                    app->shift_key_hold = true;
-                }
-            } else if (value == 0) {
-                app->shift_key_hold = false;
-            }
-        } else if (code == KEY_ESC) {
-            if (value == 1 && app->popup_shown) {
-                hide_popup(app);
-            }
-        } else if (code >= KEY_1 && code <= KEY_9) {
-            if (value == 1 && app->popup_shown) {
-                int number = code - KEY_1 + 1;
-                select_accent_by_number(app, number);
-            }
-        } else {
-            if (value == 1) {
-                if (!app->key_pressed) {
-                    app->key_pressed = code;
-                    gettimeofday(&app->press_time, NULL);
-
-                    if (app->timer_id > 0) {
-                        g_source_remove(app->timer_id);
-                    }
-                    app->timer_id = g_timeout_add(100, check_hold_timer, app);
-                }
-            } else if (value == 0) {
-                app->key_pressed = 0;
-
-                if (app->timer_id > 0) {
-                    g_source_remove(app->timer_id);
-                    app->timer_id = 0;
-                }
-            }
+    if (code == KEY_LEFTSHIFT) {
+        if (value == 1) {
+            app->shift_key_hold = true;
+        } else if (value == 0) {
+            app->shift_key_hold = false;
         }
+        return;
+    }
+
+    if (value == 0) {
+        // Only the release of the held key ends the hold: with rollover
+        // typing, other keys are released while it is still down.
+        if (code == app->key_pressed) {
+            cancel_hold(app);
+        }
+        return;
+    }
+
+    if (value != 1) return; // autorepeat
+
+    if (app->popup_shown) {
+        if (code == KEY_ESC) {
+            hide_popup(app);
+        } else if (code >= KEY_1 && code <= KEY_9) {
+            select_accent_by_number(app, code - KEY_1 + 1);
+        }
+        return;
+    }
+
+    if (code == app->key_pressed) return; // same key seen on another device
+
+    // Pressing any other key means the user is typing, not holding: the
+    // held letter is no longer the last character written.
+    cancel_hold(app);
+
+    if (is_accent_key(code)) {
+        app->key_pressed = code;
+        gettimeofday(&app->press_time, NULL);
+        app->timer_id = g_timeout_add(100, check_hold_timer, app);
     }
 }
 
