@@ -1,3 +1,10 @@
+eeeeee (1.1.1-1) unstable; urgency=medium
+
+  * Fix the popup appearing for a letter when another key was already
+    typed (rollover typing).
+
+ -- AlphaBril <alphabril@koodibril.com>  Mon, 28 Dec 2026 12:00:00 +0000
+
 eeeeee (1.1.0-1) unstable; urgency=medium
 
   * Listen to all keyboards at once, with hotplug support.
